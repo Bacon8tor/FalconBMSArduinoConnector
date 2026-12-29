@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Ports;
-using System.Text;
 using System.Threading;
 
 namespace FalconBMSArduinoConnector
@@ -73,12 +72,9 @@ namespace FalconBMSArduinoConnector
         private const byte HandshakeRequest = 0xA5;
         private const byte HandshakeAck = 0x5A;
         private const int EcmCount = 5;           // BMS MAX_ECM_PROGRAMS
-        private const int DisplayLineLength = 24;
+        private const int DisplayLineLength = DedTextCodec.LineLength;
         private const int HandshakeTimeoutMs = 4000;
         private const int HandshakeRetryMs = 250;
-
-        // ISO-8859-1 maps chars 0-255 to the same byte, which is what the Arduino DED font expects
-        private static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
 
         // Payload sizes used to send a well-formed zero reply when BMS data is not available
         private static readonly Dictionary<FbacCommand, int> PayloadSizes = new Dictionary<FbacCommand, int>
@@ -287,8 +283,8 @@ namespace FalconBMSArduinoConnector
                 case FbacCommand.LightBits2: return BitConverter.GetBytes(f.lightBits2);
                 case FbacCommand.LightBits3: return BitConverter.GetBytes(f.lightBits3);
                 case FbacCommand.BlinkBits: return BitConverter.GetBytes(f.blinkBits);
-                case FbacCommand.DED: return BuildDisplay(f.DEDLines, f.Invert);
-                case FbacCommand.PFL: return BuildDisplay(f.PFLLines, f.PFLInvert);
+                case FbacCommand.DED: return DedTextCodec.BuildDisplayPayload(f.DEDLines, f.Invert);
+                case FbacCommand.PFL: return DedTextCodec.BuildDisplayPayload(f.PFLLines, f.PFLInvert);
                 case FbacCommand.FuelFlow: return BitConverter.GetBytes(f.fuelFlow);
                 case FbacCommand.InstrLight: return new[] { f.instrLight };
                 case FbacCommand.ChaffCount: return BitConverter.GetBytes(f.ChaffCount);
@@ -348,58 +344,6 @@ namespace FalconBMSArduinoConnector
             for (int i = 0; i < Math.Min(EcmCount, ecmBits.Length); i++)
                 Array.Copy(BitConverter.GetBytes(ecmBits[i]), 0, bytes, i * 4, 4);
             return bytes;
-        }
-
-        private static byte[] BuildDisplay(string[] lines, string[] invert)
-        {
-            var merged = new byte[5 * DisplayLineLength];
-            for (int i = 0; i < 5; i++)
-            {
-                string line = lines != null && i < lines.Length ? lines[i] : null;
-                string inv = invert != null && i < invert.Length ? invert[i] : null;
-                Array.Copy(NormalizeLine(line, inv), 0, merged, i * DisplayLineLength, DisplayLineLength);
-            }
-            return merged;
-        }
-
-        // Adapted from the DEDuino project: https://github.com/uriba107/deduino_connector
-        // Merges a DED/PFL line and its inversion mask into the Arduino font encoding
-        // (inverted letters are lowercase, other inverted chars are +128).
-        private static byte[] NormalizeLine(string disp, string inv)
-        {
-            var normLine = new char[DisplayLineLength];
-            for (int j = 0; j < DisplayLineLength; j++)
-                normLine[j] = ' ';
-
-            if (disp == null)
-                return Latin1.GetBytes(normLine);
-
-            int count = Math.Min(DisplayLineLength, disp.Length);
-            for (int j = 0; j < count; j++)
-            {
-                char c = disp[j];
-                bool inverted = inv != null && j < inv.Length && inv[j] == 2;
-
-                if (inverted)
-                {
-                    if (char.IsLetter(c)) normLine[j] = char.ToLower(c);  // inverted glyphs live at lowercase
-                    else if (c == 1) normLine[j] = (char)192;            // selection arrows
-                    else if (c == 2) normLine[j] = (char)170;            // DED "*"
-                    else if (c == 3) normLine[j] = (char)223;            // DED "_"
-                    else if (c == '~') normLine[j] = (char)252;          // arrow down (PFD)
-                    else if (c == '^') normLine[j] = (char)222;          // degree symbol
-                    else normLine[j] = (char)Math.Min(255, c + 128);
-                }
-                else
-                {
-                    if (c == 1) normLine[j] = '@';        // selector double arrow
-                    else if (c == 2) normLine[j] = '*';
-                    else if (c == 3) normLine[j] = '_';
-                    else if (c == '~') normLine[j] = '|'; // arrow down (PFD)
-                    else normLine[j] = c > 255 ? '?' : c;
-                }
-            }
-            return Latin1.GetBytes(normLine);
         }
 
         private static void SendResponse(SerialPort port, byte type, byte[] data)

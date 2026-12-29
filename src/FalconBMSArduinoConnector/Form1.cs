@@ -30,8 +30,6 @@ namespace FalconBMSArduinoConnector
         private PrivateFontCollection privateFonts = new PrivateFontCollection();
         private IntPtr fontMemory = IntPtr.Zero; // GDI+ needs this kept alive while the font is in use
         private Font DEDFont = null;
-        private MetroFramework.MetroThemeStyle currentTheme;
-        private MetroFramework.MetroColorStyle currentStyle;
         private ToolStripMenuItem falconConnectionMenuStatus;
         public class ArduinoTabInfo
         {
@@ -69,22 +67,17 @@ namespace FalconBMSArduinoConnector
                 Console.WriteLine("Embedded resource: " + res);
             }
 
-            LoadSettings();
-
-            LoadCheckBoxes();
+            LoadSettings();     // sets this.Theme before anything reads it
+            LoadCustomFont();   // must precede BuildDataPanel: the DED/PFL labels take DEDFont at construction
+            BuildDataPanel();
+            ApplyThemeToControls(this.Controls);   // normalise the freshly generated tree, incl. MetroFramework's internal scrollbars
             CheckFalconStatus();
             LoadArduinoTabs();
-            LoadCustomFont();
-
-
-
 
             falconCheckTimer = new Timer();
             falconCheckTimer.Interval = 50;
             falconCheckTimer.Tick += (s, args) => CheckFalconStatus();
             falconCheckTimer.Start();
-            metroDataPanel.Dock = DockStyle.Fill;
-
         }
         //SYSTEM TRAY ICON
         private NotifyIcon notifyIcon;
@@ -140,13 +133,7 @@ namespace FalconBMSArduinoConnector
                     // Freed in Form_Closing: freeing it now corrupts glyphs or crashes GDI+
                     privateFonts.AddMemoryFont(fontMemory, fontData.Length);
 
-                    Font customFont = new Font(privateFonts.Families[0], 12f);
-                    DEDFont = customFont;
-                    metroDEDLabel_1.Font = DEDFont;
-                    metroDEDLabel_2.Font = DEDFont;
-                    metroDEDLabel_3.Font = DEDFont;
-                    metroDEDLabel_4.Font = DEDFont;
-                    metroDEDLabel_5.Font = DEDFont;
+                    DEDFont = new Font(privateFonts.Families[0], 12f);
                 }
                 else
                 {
@@ -158,6 +145,11 @@ namespace FalconBMSArduinoConnector
                 Console.WriteLine($"Error loading custom font: {ex.Message}");
             }
 
+            // Without a monospace fallback the DED inversion remapping renders as apparently
+            // random lowercase letters in a proportional font, which reads as a data bug
+            // rather than the font-load failure it actually is.
+            if (DEDFont == null)
+                DEDFont = new Font(FontFamily.GenericMonospace, 12f);
         }
         private void LoadSettingsPanel()
         {
@@ -216,117 +208,6 @@ namespace FalconBMSArduinoConnector
             metroDataPanel.Visible = false;
 
             panelToShow.Visible = true;
-        }
-        private void LoadCheckBoxes()
-        {
-            // metroCheckBox1 to metroCheckBox29
-            metroCheckBox1.Text = "Master Caution";       // LightBits.MasterCaution
-            metroCheckBox2.Text = "TF";                   // LightBits.TF
-            metroCheckBox3.Text = "OXY BROW";             // LightBits.OXY_BROW
-            metroCheckBox4.Text = "EQUIP HOT";            // LightBits.EQUIP_HOT
-            metroCheckBox5.Text = "ENG FIRE";             // LightBits.ENG_FIRE
-            metroCheckBox6.Text = "CONFIG";               // LightBits.CONFIG
-            metroCheckBox7.Text = "HYD";                  // LightBits.HYD
-            metroCheckBox8.Text = "FLCS ABCD";            // LightBits.Flcs_ABCD
-            metroCheckBox9.Text = "FLCS";                 // LightBits.FLCS
-            metroCheckBox10.Text = "CAN";                 // LightBits.CAN
-            metroCheckBox11.Text = "T-L CFG";             // LightBits.T_L_CFG
-            metroCheckBox12.Text = "AOA Above";           // LightBits.AOAAbove
-            metroCheckBox13.Text = "AOA On";              // LightBits.AOAOn
-            metroCheckBox14.Text = "AOA Below";           // LightBits.AOABelow
-            metroCheckBox15.Text = "Refuel RDY";          // LightBits.RefuelRDY
-            metroCheckBox16.Text = "Refuel AR";           // LightBits.RefuelAR
-            metroCheckBox17.Text = "Refuel DSC";          // LightBits.RefuelDSC
-            metroCheckBox18.Text = "Flight Control Sys";  // LightBits.FltControlSys
-            metroCheckBox19.Text = "LE Flaps";            // LightBits.LEFlaps
-            metroCheckBox20.Text = "Engine Fault";        // LightBits.EngineFault
-            metroCheckBox21.Text = "Overheat";            // LightBits.Overheat
-            metroCheckBox22.Text = "Fuel Low";            // LightBits.FuelLow
-            metroCheckBox23.Text = "Avionics";            // LightBits.Avionics
-            metroCheckBox24.Text = "Radar Alt";           // LightBits.RadarAlt
-            metroCheckBox25.Text = "IFF";                 // LightBits.IFF
-            metroCheckBox26.Text = "ECM";                 // LightBits.ECM
-            metroCheckBox27.Text = "Hook";                // LightBits.Hook
-            metroCheckBox28.Text = "NWS Fail";            // LightBits.NWSFail
-            metroCheckBox29.Text = "Cabin Press";         // LightBits.CabinPress
-            // From LightBits2 enum
-            metroCheckBox30.Text = "HandOff";          // Threat Warning Prime
-            metroCheckBox31.Text = "Launch";
-            metroCheckBox32.Text = "PriMode";
-            metroCheckBox33.Text = "Naval";
-            metroCheckBox34.Text = "Unk";
-            metroCheckBox35.Text = "TgtSep";
-
-            metroCheckBox36.Text = "GO";               // EWS
-            metroCheckBox37.Text = "NO GO";
-            metroCheckBox38.Text = "DEGR";
-            metroCheckBox39.Text = "RDY";
-            metroCheckBox40.Text = "Chaff Low";
-            metroCheckBox41.Text = "Flare Low";
-
-            metroCheckBox42.Text = "Aux Search";       // Aux Threat Warning
-            metroCheckBox43.Text = "Aux Active";
-            metroCheckBox44.Text = "Aux Low";
-            metroCheckBox45.Text = "Aux Power";
-
-            metroCheckBox46.Text = "ECM Power";        // ECM and Caution
-            metroCheckBox47.Text = "ECM Fail";
-            metroCheckBox48.Text = "FWD Fuel Low";
-            metroCheckBox49.Text = "AFT Fuel Low";
-            metroCheckBox50.Text = "EPU On";
-            metroCheckBox51.Text = "JFS On";
-            metroCheckBox52.Text = "SEC";
-            metroCheckBox53.Text = "OXY LOW";
-            metroCheckBox54.Text = "PROBE HEAT";
-            metroCheckBox55.Text = "SEAT ARM";
-            metroCheckBox56.Text = "BUC";
-            metroCheckBox57.Text = "FUEL/OIL HOT";
-            metroCheckBox58.Text = "ANTI SKID";
-            metroCheckBox59.Text = "TFR ENGAGED";
-            metroCheckBox60.Text = "GEAR HANDLE";
-            metroCheckBox61.Text = "ENGINE";
-
-            //lightbits3
-            metroCheckBox62.Text = "Flcs PMG";
-            metroCheckBox63.Text = "Main Gen";
-            metroCheckBox64.Text = "Stby Gen";
-            metroCheckBox65.Text = "EPU Gen";
-            metroCheckBox66.Text = "EPU PMG";
-            metroCheckBox67.Text = "To FLCS";
-            metroCheckBox68.Text = "FLCS Relay";
-            metroCheckBox69.Text = "Battery Fail";
-
-            metroCheckBox70.Text = "Hydrazine";
-            metroCheckBox71.Text = "Air";
-
-            metroCheckBox72.Text = "Elec Fault";
-            metroCheckBox73.Text = "LEF Fault";
-
-            metroCheckBox74.Text = "On Ground";
-            metroCheckBox75.Text = "FLCS BIT Run";
-            metroCheckBox76.Text = "FLCS BIT Fail";
-            metroCheckBox77.Text = "DBU Warn";
-            metroCheckBox78.Text = "Nose Gear Down";
-            metroCheckBox79.Text = "Left Gear Down";
-            metroCheckBox80.Text = "Right Gear Down";
-            metroCheckBox81.Text = "Park Brake On";
-            metroCheckBox82.Text = "Power Off";
-
-            metroCheckBox83.Text = "CADC";
-            metroCheckBox84.Text = "Speed Brake";
-
-            metroCheckBox85.Text = "System Test";
-            metroCheckBox86.Text = "MC Announced";
-
-            metroCheckBox87.Text = "MLG WOW";
-            metroCheckBox88.Text = "NLG WOW";
-
-            metroCheckBox89.Text = "ATF Not Engaged";
-            metroCheckBox90.Text = "Inlet Icing";
-
-
-
-
         }
 
         private void AddArduinoConnectionTab(string selectedPort = null, string tabName = null, int baudRate = 115200)
@@ -550,26 +431,38 @@ namespace FalconBMSArduinoConnector
 
         }
 
+        private bool wasFalconRunning;
+
         private void CheckFalconStatus()
         {
-            if (falcon.isFalconRunning())
+            if (!falcon.isFalconRunning())
             {
-                // One shared-memory read per tick; every UI update uses this snapshot
-                var fd = falcon.GetFlightData();
-                if (fd != null)
+                if (wasFalconRunning)
                 {
-                    metroProcessLabel.Text = falcon.GetFalconProcessName();
-                    metroVersionLabel.Text = falcon.GetFalconVersion(fd);
-                    metroStatusLabel.Text = falcon.GetFlyingState(fd);
-                    UpdateCheckBoxes(fd);
-                    UpdateScreens(fd);
+                    // Exactly once on the running -> not-running transition, so stale readings
+                    // do not linger on screen the way they used to.
+                    wasFalconRunning = false;
+                    ResetDisplays();
                 }
+                metroProcessLabel.Text = falcon.GetFalconProcessName();
+                metroVersionLabel.Text = "N/A";
+                metroStatusLabel.Text = "Not Running";
+                return;
+            }
 
-            }
-            else
-            {
-                // Handle Falcon not running state
-            }
+            // One shared-memory read per tick; every UI update uses this snapshot
+            var fd = falcon.GetFlightData();
+            if (fd == null) return;
+            wasFalconRunning = true;
+
+            metroProcessLabel.Text = falcon.GetFalconProcessName();
+            metroVersionLabel.Text = falcon.GetFalconVersion(fd);
+            metroStatusLabel.Text = falcon.GetFlyingState(fd);
+
+            // Only the visible tab is worth updating; on Home/Settings the status labels above
+            // are the whole of the live UI.
+            if (!metroDataPanel.Visible) return;
+            UpdateVisibleDataView(fd);
         }
         #endregion
         
@@ -579,6 +472,24 @@ namespace FalconBMSArduinoConnector
         {
             foreach (Control control in controls)
             {
+                // Fast path for the 150+ generated lamps. The reflection fallback below still
+                // runs for everything else, which is what makes new control types theme for free.
+                var led = control as Controls.LedIndicator;
+                if (led != null)
+                {
+                    led.Theme = this.Theme;
+                    continue;
+                }
+
+                // Plain layout containers have no Theme property for the reflection pass below to
+                // find, so they keep SystemColors.Control and show as a light slab over the themed
+                // panel behind them. They are generated by DataPanelBuilder, which sets the same
+                // colour at construction; this keeps them correct when the theme changes at runtime.
+                if (control is TableLayoutPanel || control is FlowLayoutPanel)
+                {
+                    control.BackColor = MetroFramework.Drawing.MetroPaint.BackColor.Form(this.Theme);
+                }
+
                 var type = control.GetType();
 
                 // Check if the control has Theme property
@@ -658,6 +569,7 @@ namespace FalconBMSArduinoConnector
         private void metroDataButton_Click(object sender, EventArgs e)
         {
             ShowPanel(metroDataPanel);
+            RefreshVisibleDataView();   // do not leave the tab blank until the next tick
         }
         private void addArduinoButton_Click(object sender, EventArgs e)
         {
@@ -667,129 +579,6 @@ namespace FalconBMSArduinoConnector
 
         #endregion
 
-        #region Onscreen Data Fucntions
-        private void UpdateScreens(FlightData fd)
-        {
-            var lines = fd.DEDLines;
-            if (lines == null || lines.Length < 5) return;
-            metroDEDLabel_1.Text = lines[0];
-            metroDEDLabel_2.Text = lines[1];
-            metroDEDLabel_3.Text = lines[2];
-            metroDEDLabel_4.Text = lines[3];
-            metroDEDLabel_5.Text = lines[4];
-        }
-        private void UpdateCheckBoxes(FlightData fd)
-        {
-
-            metroCheckBox1.Checked = FalconConnector.IsLightOn(fd, LightBits.MasterCaution);
-            metroCheckBox2.Checked = FalconConnector.IsLightOn(fd, LightBits.TF);
-            metroCheckBox3.Checked = FalconConnector.IsLightOn(fd, LightBits.OXY_BROW);
-            metroCheckBox4.Checked = FalconConnector.IsLightOn(fd, LightBits.EQUIP_HOT);
-            metroCheckBox5.Checked = FalconConnector.IsLightOn(fd, LightBits.ENG_FIRE);
-            metroCheckBox6.Checked = FalconConnector.IsLightOn(fd, LightBits.CONFIG);
-            metroCheckBox7.Checked = FalconConnector.IsLightOn(fd, LightBits.HYD);
-            metroCheckBox8.Checked = FalconConnector.IsLightOn(fd, LightBits.Flcs_ABCD);
-            metroCheckBox9.Checked = FalconConnector.IsLightOn(fd, LightBits.FLCS);
-            metroCheckBox10.Checked = FalconConnector.IsLightOn(fd, LightBits.CAN);
-            metroCheckBox11.Checked = FalconConnector.IsLightOn(fd, LightBits.T_L_CFG);
-            metroCheckBox12.Checked = FalconConnector.IsLightOn(fd, LightBits.AOAAbove);
-            metroCheckBox13.Checked = FalconConnector.IsLightOn(fd, LightBits.AOAOn);
-            metroCheckBox14.Checked = FalconConnector.IsLightOn(fd, LightBits.AOABelow);
-            metroCheckBox15.Checked = FalconConnector.IsLightOn(fd, LightBits.RefuelRDY);
-            metroCheckBox16.Checked = FalconConnector.IsLightOn(fd, LightBits.RefuelAR);
-            metroCheckBox17.Checked = FalconConnector.IsLightOn(fd, LightBits.RefuelDSC);
-            metroCheckBox18.Checked = FalconConnector.IsLightOn(fd, LightBits.FltControlSys);
-            metroCheckBox19.Checked = FalconConnector.IsLightOn(fd, LightBits.LEFlaps);
-            metroCheckBox20.Checked = FalconConnector.IsLightOn(fd, LightBits.EngineFault);
-            metroCheckBox21.Checked = FalconConnector.IsLightOn(fd, LightBits.Overheat);
-            metroCheckBox22.Checked = FalconConnector.IsLightOn(fd, LightBits.FuelLow);
-            metroCheckBox23.Checked = FalconConnector.IsLightOn(fd, LightBits.Avionics);
-            metroCheckBox24.Checked = FalconConnector.IsLightOn(fd, LightBits.RadarAlt);
-            metroCheckBox25.Checked = FalconConnector.IsLightOn(fd, LightBits.IFF);
-            metroCheckBox26.Checked = FalconConnector.IsLightOn(fd, LightBits.ECM);
-            metroCheckBox27.Checked = FalconConnector.IsLightOn(fd, LightBits.Hook);
-            metroCheckBox28.Checked = FalconConnector.IsLightOn(fd, LightBits.NWSFail);
-            metroCheckBox29.Checked = FalconConnector.IsLightOn(fd, LightBits.CabinPress);
-
-            metroCheckBox30.Checked = FalconConnector.IsLightOn(fd, LightBits2.HandOff);
-            metroCheckBox31.Checked = FalconConnector.IsLightOn(fd, LightBits2.Launch);
-            metroCheckBox32.Checked = FalconConnector.IsLightOn(fd, LightBits2.PriMode);
-            metroCheckBox33.Checked = FalconConnector.IsLightOn(fd, LightBits2.Naval);
-            metroCheckBox34.Checked = FalconConnector.IsLightOn(fd, LightBits2.Unk);
-            metroCheckBox35.Checked = FalconConnector.IsLightOn(fd, LightBits2.TgtSep);
-            metroCheckBox36.Checked = FalconConnector.IsLightOn(fd, LightBits2.Go);
-            metroCheckBox37.Checked = FalconConnector.IsLightOn(fd, LightBits2.NoGo);
-            metroCheckBox38.Checked = FalconConnector.IsLightOn(fd, LightBits2.Degr);
-            metroCheckBox39.Checked = FalconConnector.IsLightOn(fd, LightBits2.Rdy);
-            metroCheckBox40.Checked = FalconConnector.IsLightOn(fd, LightBits2.ChaffLo);
-            metroCheckBox41.Checked = FalconConnector.IsLightOn(fd, LightBits2.FlareLo);
-            metroCheckBox42.Checked = FalconConnector.IsLightOn(fd, LightBits2.AuxSrch);
-            metroCheckBox43.Checked = FalconConnector.IsLightOn(fd, LightBits2.AuxAct);
-            metroCheckBox44.Checked = FalconConnector.IsLightOn(fd, LightBits2.AuxLow);
-            metroCheckBox45.Checked = FalconConnector.IsLightOn(fd, LightBits2.AuxPwr);
-            metroCheckBox46.Checked = FalconConnector.IsLightOn(fd, LightBits2.EcmPwr);
-            metroCheckBox47.Checked = FalconConnector.IsLightOn(fd, LightBits2.EcmFail);
-            metroCheckBox48.Checked = FalconConnector.IsLightOn(fd, LightBits2.FwdFuelLow);
-            metroCheckBox49.Checked = FalconConnector.IsLightOn(fd, LightBits2.AftFuelLow);
-            metroCheckBox50.Checked = FalconConnector.IsLightOn(fd, LightBits2.EPUOn);
-            metroCheckBox51.Checked = FalconConnector.IsLightOn(fd, LightBits2.JFSOn);
-            metroCheckBox52.Checked = FalconConnector.IsLightOn(fd, LightBits2.SEC);
-            metroCheckBox53.Checked = FalconConnector.IsLightOn(fd, LightBits2.OXY_LOW);
-            metroCheckBox54.Checked = FalconConnector.IsLightOn(fd, LightBits2.PROBEHEAT);
-            metroCheckBox55.Checked = FalconConnector.IsLightOn(fd, LightBits2.SEAT_ARM);
-            metroCheckBox56.Checked = FalconConnector.IsLightOn(fd, LightBits2.BUC);
-            metroCheckBox57.Checked = FalconConnector.IsLightOn(fd, LightBits2.FUEL_OIL_HOT);
-            metroCheckBox58.Checked = FalconConnector.IsLightOn(fd, LightBits2.ANTI_SKID);
-            metroCheckBox59.Checked = FalconConnector.IsLightOn(fd, LightBits2.TFR_ENGAGED);
-            metroCheckBox60.Checked = FalconConnector.IsLightOn(fd, LightBits2.GEARHANDLE);
-            metroCheckBox61.Checked = FalconConnector.IsLightOn(fd, LightBits2.ENGINE);
-
-            //LightBits3
-            metroCheckBox62.Checked = FalconConnector.IsLightOn(fd, LightBits3.FlcsPmg);
-            metroCheckBox63.Checked = FalconConnector.IsLightOn(fd, LightBits3.MainGen);
-            metroCheckBox64.Checked = FalconConnector.IsLightOn(fd, LightBits3.StbyGen);
-            metroCheckBox65.Checked = FalconConnector.IsLightOn(fd, LightBits3.EpuGen);
-            metroCheckBox66.Checked = FalconConnector.IsLightOn(fd, LightBits3.EpuPmg);
-            metroCheckBox67.Checked = FalconConnector.IsLightOn(fd, LightBits3.ToFlcs);
-            metroCheckBox68.Checked = FalconConnector.IsLightOn(fd, LightBits3.FlcsRly);
-            metroCheckBox69.Checked = FalconConnector.IsLightOn(fd, LightBits3.BatFail);
-
-            metroCheckBox70.Checked = FalconConnector.IsLightOn(fd, LightBits3.Hydrazine);
-            metroCheckBox71.Checked = FalconConnector.IsLightOn(fd, LightBits3.Air);
-
-            metroCheckBox72.Checked = FalconConnector.IsLightOn(fd, LightBits3.Elec_Fault);
-            metroCheckBox73.Checked = FalconConnector.IsLightOn(fd, LightBits3.Lef_Fault);
-
-            metroCheckBox74.Checked = FalconConnector.IsLightOn(fd, LightBits3.OnGround);
-            metroCheckBox75.Checked = FalconConnector.IsLightOn(fd, LightBits3.FlcsBitRun);
-            metroCheckBox76.Checked = FalconConnector.IsLightOn(fd, LightBits3.FlcsBitFail);
-            metroCheckBox77.Checked = FalconConnector.IsLightOn(fd, LightBits3.DbuWarn);
-            metroCheckBox78.Checked = FalconConnector.IsLightOn(fd, LightBits3.NoseGearDown);
-            metroCheckBox79.Checked = FalconConnector.IsLightOn(fd, LightBits3.LeftGearDown);
-            metroCheckBox80.Checked = FalconConnector.IsLightOn(fd, LightBits3.RightGearDown);
-            metroCheckBox81.Checked = FalconConnector.IsLightOn(fd, LightBits3.ParkBrakeOn);
-            metroCheckBox82.Checked = FalconConnector.IsLightOn(fd, LightBits3.Power_Off);
-
-            metroCheckBox83.Checked = FalconConnector.IsLightOn(fd, LightBits3.cadc);
-            metroCheckBox84.Checked = FalconConnector.IsLightOn(fd, LightBits3.SpeedBrake);
-
-            metroCheckBox85.Checked = FalconConnector.IsLightOn(fd, LightBits3.SysTest);
-            metroCheckBox86.Checked = FalconConnector.IsLightOn(fd, LightBits3.MCAnnounced);
-
-            metroCheckBox87.Checked = FalconConnector.IsLightOn(fd, LightBits3.MLGWOW);
-            metroCheckBox88.Checked = FalconConnector.IsLightOn(fd, LightBits3.NLGWOW);
-
-            metroCheckBox89.Checked = FalconConnector.IsLightOn(fd, LightBits3.ATF_Not_Engaged);
-            metroCheckBox90.Checked = FalconConnector.IsLightOn(fd, LightBits3.Inlet_Icing);
-
-
-            metro_uhf_preset_label.Text = "UHF Preset: " + fd.BupUhfPreset;
-            int uhf = fd.BupUhfFreq; // e.g. 251000 -> 251.000
-            metro_uhf_freq_label.Text = uhf > 0 ? $"UHF Freq: {uhf / 1000}.{uhf % 1000:D3}" : "UHF Freq: ---.---";
-            iffmode_label.Text = "IFF Mode: " + fd.iffBackupMode1Digit1 + " " + fd.iffBackupMode1Digit2 + " " + fd.iffBackupMode3ADigit1 + " " + fd.iffBackupMode3ADigit2;
-        }
-
-        #endregion
 
         #region Save/Load 
         // Get path to Saved Games

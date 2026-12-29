@@ -71,8 +71,18 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ArduinoConnector.cs" />
+    <Compile Include="Controls\DataValueRow.cs" />
+    <Compile Include="Controls\LedIndicator.cs" />
     <Compile Include="DCSConnector.cs" />
+    <Compile Include="DedTextCodec.cs" />
     <Compile Include="FalconConnector.cs" />
+    <Compile Include="UI\DataFieldCatalog.cs" />
+    <Compile Include="UI\DataPanelBuilder.cs" />
+    <Compile Include="UI\FlagCatalog.cs" />
+    <Compile Include="UI\IDataView.cs" />
+    <Compile Include="Form1.Data.cs">
+      <DependentUpon>Form1.cs</DependentUpon>
+    </Compile>
     <Compile Include="Form1.cs">
       <SubType>Form</SubType>
     </Compile>
