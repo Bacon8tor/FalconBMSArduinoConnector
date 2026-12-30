@@ -28,10 +28,63 @@ The application currently supports the following Falcon BMS data outputs:
 
 ## 🛠 How It Works
 
-1. The application reads Falcon BMS shared memory using the [F4SharedMem](https://github.com/BMS-Development/F4SharedMem) interface.
+1. The application reads Falcon BMS shared memory using the [F4SharedMem](https://github.com/BMS-Development/F4SharedMem) interface, or reads DCS World through [DCS-BIOS](https://github.com/DCS-Skunkworks/dcs-bios).
 2. It extracts relevant data such as LightBits, BlinkBits, and DED lines.
 3. The data is then serialized and sent over a COM port to a connected Arduino.
 4. The Arduino parses and uses this data to control physical outputs like LEDs, screens, etc.
+
+---
+
+## 🎮 DCS World support (F-16C)
+
+FBAC can read **DCS World** instead of Falcon BMS. Pick the simulator under **Settings → Simulator**;
+the choice is remembered in `user_settings.xml`.
+
+DCS data is mapped onto the same serial commands as BMS, so **an unmodified FBAC sketch drives the
+same panel from either sim** — no firmware change and no new command IDs.
+
+### Setup
+
+1. Install [DCS-BIOS](https://github.com/DCS-Skunkworks/dcs-bios) (FBAC reads its export stream;
+   it cannot get DCS data without it).
+2. In FBAC, set **Settings → Simulator** to *DCS World (F-16C)*.
+3. Start a mission in the F-16C. The status bar shows `Flying` once frames arrive.
+
+Verified against **DCS-BIOS v0.11.9**. All F-16 variants DCS-BIOS drives with the `F-16C_50`
+module are supported, not just the F-16C: the F-16D blocks 50/52, the Barak variants and the F-16I
+are accepted via `AircraftAliases.json`.
+
+> **Windows Firewall will prompt** the first time you select the DCS backend, because FBAC opens a
+> UDP socket. The DCS-BIOS stream is loopback multicast, which Windows Firewall does not filter, so
+> the socket binds and works whether or not you allow it. Allow it if DCS data never arrives.
+
+FBAC joins the DCS-BIOS multicast group `239.255.50.10:5010` with address reuse, so it coexists with
+DCS-BIOS Hub, Bort and other clients already listening on that port. Selecting Falcon BMS again
+closes the socket, so the port is only held while the DCS backend is active. Control addresses are resolved
+by name from `Saved Games\DCS*\Scripts\DCS-BIOS\doc\json`, so DCS-BIOS updates that move addresses
+around do not break the mapping. Both the current (`DED_L1` + `DED_L1_FORMAT`) and older
+(`DED_LINE_1`) control-reference generations are supported.
+
+### What is and is not mapped
+
+| Works | Notes |
+|---|---|
+| Caution panel, glareshield, electrical, RWR, CMDS and gear lamps | ~75 lamps across LightBits/2/3 |
+| ECM programs 1-5 | DCS's separate S/A/F/T lamps are composed into the BMS per-program state |
+| DED lines 1-5 | Inverse characters require a current DCS-BIOS; older ones render as normal text |
+| Engine, fuel, hydraulics, cabin altitude, speedbrake, EPU | Scaled from the DCS gauges |
+| Chaff/flare counts, backup UHF, IFF code drums | |
+
+**Not available under DCS:**
+
+- **Aircraft outside the F-16 family.** FBAC's command set *is* the BMS F-16 layout; other modules
+  report `Unsupported aircraft`. Use the DCS-BIOS Arduino library directly for those.
+- **PFL** — DCS has no equivalent display.
+- **`BlinkBits`** — DCS-BIOS resolves lamps to on/off per frame, so there is nothing to blink from.
+- **A handful of BMS lamps** with no DCS counterpart (weight-on-wheels, parking brake, autopilot,
+  TFR standby, LEF fault and a few others). These stay dark; see `UnmappedBmsLamps` in
+  `Sim/DcsBios/F16CMapping.cs` for the full list.
+- **Input** (buttons/switches back into the sim). FBAC is output-only in both sims.
 
 ---
 
@@ -83,7 +136,7 @@ An official Arduino library is available to simplify integration on the microcon
 * **Request:** the Arduino sends a single command byte (table below).
 * **Response:** the PC sends `[0xAA][type][len][data...][checksum]`. `type` equals the command, multi-byte values are little-endian, and `checksum = (type + len + sum(data)) & 0xFF`.
 * **Unknown command:** the PC replies with type `0x00`.
-* **No BMS data:** the PC still replies, with the correct type and length and all bytes zero.
+* **No sim data:** the PC still replies, with the correct type and length and all bytes zero. This covers BMS not running, DCS not in a mission, and an unsupported DCS aircraft alike, so the Arduino never has to know which sim is behind the port.
 * **Version check:** after the handshake the library sends `0x43` once. An older PC app answers `0x00`, so the library falls back to protocol v1 and requests lights one word at a time.
 * **Timeouts:** each request waits up to 250 ms (`bms.setRequestTimeout(ms)` to change). After 5 failed requests in a row, `isConnected()` turns false. The library then pings (`0x0F`) once a second to reconnect, and also answers a new handshake.
 * Don't `Serial.print()` debug output on the port the PC app uses. The PC reads those bytes as commands.

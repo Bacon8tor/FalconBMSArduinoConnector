@@ -1,5 +1,6 @@
 using F4SharedMem;
 using FalconBMSArduinoConnector.Controls;
+using FalconBMSArduinoConnector.Sim;
 using FalconBMSArduinoConnector.UI;
 using MetroFramework.Forms;
 using System.Collections.Generic;
@@ -40,9 +41,10 @@ namespace FalconBMSArduinoConnector
         private void RefreshVisibleDataView()
         {
             if (!metroDataPanel.Visible) return;
-            if (!falcon.isFalconRunning()) return;
 
-            FlightData fd = falcon.GetFlightData();
+            // Reuses the tick's snapshot rather than sampling the sim again, which also keeps
+            // this path backend-agnostic.
+            FlightData fd = SnapshotProvider.Current;
             if (fd == null) return;
 
             UpdateVisibleDataView(fd);

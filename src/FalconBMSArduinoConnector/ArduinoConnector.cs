@@ -1,4 +1,5 @@
 ﻿using F4SharedMem;
+using FalconBMSArduinoConnector.Sim;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -109,7 +110,6 @@ namespace FalconBMSArduinoConnector
         /// <summary>Raised with "Disconnected" from the reader thread when the link drops.</summary>
         public event EventHandler<string> OnDataReceived;
 
-        private readonly Reader bmsReader = new Reader();
         private SerialPort _serialPort;
         private volatile bool _continue;
         private Thread readThread;
@@ -270,7 +270,9 @@ namespace FalconBMSArduinoConnector
                 return;
             }
 
-            FlightData fData = bmsReader.GetCurrentData();
+            // The active sim is sampled once per UI tick and published here, so several tabs share
+            // one read and no shared-memory or socket work happens on the wire thread.
+            FlightData fData = SnapshotProvider.Current;
             byte[] payload = fData == null ? new byte[size] : BuildPayload(command, fData);
             SendResponse(port, raw, payload);
         }

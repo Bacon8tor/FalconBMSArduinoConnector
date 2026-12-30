@@ -1,5 +1,7 @@
 ﻿using F4SharedMem;
 using F4SharedMem.Headers;
+using FalconBMSArduinoConnector.Sim;
+using FalconBMSArduinoConnector.Sim.DcsBios;
 using MetroFramework;
 using MetroFramework.Components;
 using MetroFramework.Controls;
@@ -21,9 +23,8 @@ namespace FalconBMSArduinoConnector
 {
     public partial class FalconBMSArduinoConnector : MetroForm
     {
-        #region Variables 
-        FalconConnector falcon = new FalconConnector();
-       // DCSConnector dcs = new DCSConnector();
+        #region Variables
+        ISimSource sim = new BmsSimSource();
         List<ArduinoConnector> arduinoConnections = new List<ArduinoConnector>();
         private Timer falconCheckTimer;
         private MetroStyleManager metroStyleManager;
@@ -41,6 +42,8 @@ namespace FalconBMSArduinoConnector
         {
             public MetroThemeStyle Theme { get; set; }
             public MetroColorStyle Style { get; set; }
+            // Bms is 0, so settings files written before DCS support keep deserialising to BMS.
+            public SimBackend Backend { get; set; } = SimBackend.Bms;
         }
         #endregion
        
@@ -67,7 +70,8 @@ namespace FalconBMSArduinoConnector
                 Console.WriteLine("Embedded resource: " + res);
             }
 
-            LoadSettings();     // sets this.Theme before anything reads it
+            LoadSettings();     // sets this.Theme and the sim backend before anything reads them
+            sim.Start();        // idempotent: SetBackend has already started a non-default backend
             LoadCustomFont();   // must precede BuildDataPanel: the DED/PFL labels take DEDFont at construction
             BuildDataPanel();
             ApplyThemeToControls(this.Controls);   // normalise the freshly generated tree, incl. MetroFramework's internal scrollbars
@@ -197,9 +201,45 @@ namespace FalconBMSArduinoConnector
             styleComboBox.SelectedIndexChanged += StyleComboBox_SelectedIndexChanged;
             metroSettingsPanel.Controls.Add(styleComboBox);
 
+            // Label for the simulator backend
+            var simLabel = new MetroFramework.Controls.MetroLabel()
+            {
+                Text = "Simulator:",
+                Location = new Point(20, 100)
+            };
+            metroSettingsPanel.Controls.Add(simLabel);
+
+            var simComboBox = new MetroFramework.Controls.MetroComboBox()
+            {
+                Location = new Point(150, 100),
+                Width = 150,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            simComboBox.Items.AddRange(new object[] { "Falcon BMS", "DCS World (F-16C)" });
+            simComboBox.SelectedIndex = BackendOf(sim) == SimBackend.Dcs ? 1 : 0;
+            simComboBox.SelectedIndexChanged += SimComboBox_SelectedIndexChanged;
+            metroSettingsPanel.Controls.Add(simComboBox);
+
+            // DCS needs the DCS-BIOS Lua export installed; say so rather than leaving the user
+            // staring at a dark panel wondering whether FBAC is broken.
+            var simHint = new MetroFramework.Controls.MetroLabel()
+            {
+                Text = "DCS requires DCS-BIOS to be installed. F-16C only.",
+                Location = new Point(150, 130),
+                Width = 400
+            };
+            metroSettingsPanel.Controls.Add(simHint);
+
             // Optionally, preload current settings
             themeComboBox.SelectedItem = this.Theme.ToString();
             styleComboBox.SelectedItem = this.Style.ToString();
+        }
+
+        private void SimComboBox_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            var combo = sender as MetroFramework.Controls.MetroComboBox;
+            SetBackend(combo.SelectedIndex == 1 ? SimBackend.Dcs : SimBackend.Bms);
+            SaveSettings();
         }
         private void ShowPanel(MetroPanel panelToShow)
         {
@@ -347,6 +387,7 @@ namespace FalconBMSArduinoConnector
             SaveSettings(); // Save theme/style on exit
 
             falconCheckTimer?.Stop();
+            sim?.Stop();   // closes the DCS-BIOS socket and joins its receive thread
             if (notifyIcon != null)
             {
                 notifyIcon.Visible = false; // otherwise a ghost icon stays in the tray
@@ -420,22 +461,24 @@ namespace FalconBMSArduinoConnector
         #region Falcon
         private void ToggleArduinos(object sender, EventArgs e)
         {
-            if (falcon.isFalconRunning())
-            {
-                falconConnectionMenuStatus.Text = "FalconBMS: Running";
-            }
-            else
-            {
-                falconConnectionMenuStatus.Text = "FalconBMS: Not Running";
-            }
-
+            // Status only; the sim is sampled by the timer, not here.
+            falconConnectionMenuStatus.Text = sim.DisplayName + (sim.IsRunning ? ": Running" : ": Not Running");
         }
 
         private bool wasFalconRunning;
 
         private void CheckFalconStatus()
         {
-            if (!falcon.isFalconRunning())
+            // One sample per tick, shared by the status labels, the Data panel and every serial
+            // thread via SnapshotProvider.
+            FlightData fd = sim.Poll();
+            SnapshotProvider.Publish(fd);
+
+            metroProcessLabel.Text = sim.ProcessName;
+            metroVersionLabel.Text = sim.VersionString;
+            metroStatusLabel.Text = sim.StateText;
+
+            if (fd == null)
             {
                 if (wasFalconRunning)
                 {
@@ -444,26 +487,37 @@ namespace FalconBMSArduinoConnector
                     wasFalconRunning = false;
                     ResetDisplays();
                 }
-                metroProcessLabel.Text = falcon.GetFalconProcessName();
-                metroVersionLabel.Text = "N/A";
-                metroStatusLabel.Text = "Not Running";
                 return;
             }
 
-            // One shared-memory read per tick; every UI update uses this snapshot
-            var fd = falcon.GetFlightData();
-            if (fd == null) return;
             wasFalconRunning = true;
-
-            metroProcessLabel.Text = falcon.GetFalconProcessName();
-            metroVersionLabel.Text = falcon.GetFalconVersion(fd);
-            metroStatusLabel.Text = falcon.GetFlyingState(fd);
 
             // Only the visible tab is worth updating; on Home/Settings the status labels above
             // are the whole of the live UI.
             if (!metroDataPanel.Visible) return;
             UpdateVisibleDataView(fd);
         }
+
+        /// <summary>
+        /// Swaps the active backend. The old source is torn down first so two listeners never
+        /// contend for the same socket, and the snapshot is cleared so the panel cannot show the
+        /// other sim's last frame.
+        /// </summary>
+        private void SetBackend(SimBackend backend)
+        {
+            if (sim != null && BackendOf(sim) == backend) return;
+
+            sim?.Stop();
+            SnapshotProvider.Publish(null);
+            ResetDisplays();
+            wasFalconRunning = false;
+
+            sim = backend == SimBackend.Dcs ? (ISimSource)new DcsBiosSimSource() : new BmsSimSource();
+            sim.Start();
+        }
+
+        private static SimBackend BackendOf(ISimSource source) =>
+            source is DcsBiosSimSource ? SimBackend.Dcs : SimBackend.Bms;
         #endregion
         
         #region Theming
@@ -605,7 +659,8 @@ namespace FalconBMSArduinoConnector
                 var settings = new UserSettings
                 {
                     Theme = metroStyleManager.Theme,
-                    Style = metroStyleManager.Style
+                    Style = metroStyleManager.Style,
+                    Backend = BackendOf(sim)
                 };
 
                 var serializer = new XmlSerializer(typeof(UserSettings));
@@ -633,6 +688,7 @@ namespace FalconBMSArduinoConnector
                     var settings = (UserSettings)serializer.Deserialize(stream);
                     metroStyleManager.Theme = settings.Theme;
                     metroStyleManager.Style = settings.Style;
+                    SetBackend(settings.Backend);
 
                     this.Theme = metroStyleManager.Theme;
                     this.Style = metroStyleManager.Style;
