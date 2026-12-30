@@ -38,9 +38,14 @@
   <PropertyGroup>
     <ApplicationIcon>FBAC.ico</ApplicationIcon>
   </PropertyGroup>
+  <!-- Put F4SharedMem.dll in src\lib\ (preferred), or pass /p:F4SharedMemPath=... ; the old Downloads path is the fallback -->
+  <PropertyGroup>
+    <F4SharedMemPath Condition="'$(F4SharedMemPath)' == '' And Exists('..\lib\F4SharedMem.dll')">..\lib\F4SharedMem.dll</F4SharedMemPath>
+    <F4SharedMemPath Condition="'$(F4SharedMemPath)' == ''">..\..\..\..\Downloads\F4SharedMem_for_BMS_4_37__x86\F4SharedMem.dll</F4SharedMemPath>
+  </PropertyGroup>
   <ItemGroup>
     <Reference Include="F4SharedMem">
-      <HintPath>..\..\..\..\Downloads\F4SharedMem_for_BMS_4_37__x86\F4SharedMem.dll</HintPath>
+      <HintPath>$(F4SharedMemPath)</HintPath>
     </Reference>
     <Reference Include="MetroFramework, Version=1.4.0.0, Culture=neutral, PublicKeyToken=5f91a84759bf584a, processorArchitecture=MSIL">
       <HintPath>..\packages\MetroModernUI.1.4.0.0\lib\net\MetroFramework.dll</HintPath>
@@ -61,13 +66,37 @@
     <Reference Include="System.Deployment" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Net.Http" />
+    <!-- JavaScriptSerializer, used to read the DCS-BIOS control reference JSON. Part of the
+         .NET Framework, so the DCS backend needs no new NuGet package. -->
+    <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ArduinoConnector.cs" />
-    <Compile Include="DCSConnector.cs" />
+    <Compile Include="Controls\DataValueRow.cs" />
+    <Compile Include="Controls\LedIndicator.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="DedTextCodec.cs" />
     <Compile Include="FalconConnector.cs" />
+    <Compile Include="Sim\BmsSimSource.cs" />
+    <Compile Include="Sim\DcsBios\ControlReference.cs" />
+    <Compile Include="Sim\DcsBios\DcsBiosClient.cs" />
+    <Compile Include="Sim\DcsBios\DcsBiosSimSource.cs" />
+    <Compile Include="Sim\DcsBios\ExportStreamParser.cs" />
+    <Compile Include="Sim\DcsBios\F16CMapping.cs" />
+    <Compile Include="Sim\ISimSource.cs" />
+    <Compile Include="Sim\SimBackend.cs" />
+    <Compile Include="Sim\SnapshotProvider.cs" />
+    <Compile Include="UI\DataFieldCatalog.cs" />
+    <Compile Include="UI\DataPanelBuilder.cs" />
+    <Compile Include="UI\FlagCatalog.cs" />
+    <Compile Include="UI\IDataView.cs" />
+    <Compile Include="Form1.Data.cs">
+      <DependentUpon>Form1.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Form1.cs">
       <SubType>Form</SubType>
     </Compile>
