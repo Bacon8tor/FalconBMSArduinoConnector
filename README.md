@@ -227,7 +227,7 @@ The command IDs are defined in `FBAC_Commands.h` (Arduino) and in the `FbacComma
 
 ## 📄 License
 
-This project is open source and distributed under the **CC**.
+This project is open source and distributed under the [GNU General Public License v3.0](LICENSE).
 
 ---
 
