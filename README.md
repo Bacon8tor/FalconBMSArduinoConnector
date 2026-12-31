@@ -2,6 +2,8 @@
 
 **FalconBMS Arduino Connector** is a desktop application designed to enable **serial communication between Falcon BMS** (via its shared memory interface) and **any Arduino-compatible microcontroller**. This bridge makes it easy to build custom cockpit hardware that reflects real-time game state, including lights, display lines, and other interactive cockpit elements.
 
+**[⬇️ Download the latest installer](https://github.com/Bacon8tor/FalconBMSArduinoConnector/releases/latest)** (`FBAC-win-Setup.exe`)
+
 ---
 
 ## ✨ Features
@@ -23,7 +25,10 @@ The application currently supports the following Falcon BMS data outputs:
 - ✅ **Fuel Flow**
   - Full support for the Fuel Flow
 - ✅ **Chaff / Flare Count**
-  
+- ✅ **Engine, fuel, hydraulics, nav, UHF and IFF values** (see the [full command table](#serial-protocol-v2))
+- ✅ **DCS World F-16C support** through DCS-BIOS
+- ✅ **Installer with built-in updates**
+
 ---
 
 ## 📦 Install
@@ -119,25 +124,36 @@ An official Arduino library is available to simplify integration on the microcon
 
 **Platformio Blank Sketch**:
 [FBAC PIO Example](https://github.com/Bacon8tor/FBAC_PIO_Example)
+
 ---
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 
-- Falcon BMS installed and configured
+- Falcon BMS, or DCS World with DCS-BIOS, installed and configured
 - Arduino (Uno, Mega, Leonardo, ESP32, etc.)
-- Visual Studio (only if you want to build the desktop app yourself)
 - Arduino IDE or PlatformIO for programming your Arduino
 - Serial USB cable between your PC and Arduino
 
 ### Quick Steps
 
-1. [Install FBAC](#-install), or clone this repository and build the solution in Visual Studio.
-2. Run the FalconBMSArduinoConnector app.
+1. [Install FBAC](#-install).
+2. Run **Falcon BMS Arduino Connector** from the Start menu.
 3. Connect your Arduino and upload the provided example using the Arduino library.
 4. Match the COM port in the desktop app to your Arduino’s port.
-5. Launch Falcon BMS and watch your hardware respond in real time!
+5. Launch your sim and watch your hardware respond in real time!
+
+### Building from source
+
+Open `src/FalconBMSArduinoConnector.sln` in Visual Studio 2022 and build, or from a Developer
+Command Prompt:
+
+```
+msbuild src/FalconBMSArduinoConnector.sln /restore /p:Configuration=Release
+```
+
+A copy you build yourself does not update itself; only the installed version does.
 
 ---
 
