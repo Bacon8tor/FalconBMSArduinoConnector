@@ -6,3 +6,5 @@ src/.claude
 .vs/
 [Bb]in/
 [Oo]bj/
+src/packages/
+/Releases/

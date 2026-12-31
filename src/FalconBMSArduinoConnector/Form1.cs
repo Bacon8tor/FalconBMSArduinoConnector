@@ -44,6 +44,8 @@ namespace FalconBMSArduinoConnector
             public MetroColorStyle Style { get; set; }
             // Bms is 0, so settings files written before DCS support keep deserialising to BMS.
             public SimBackend Backend { get; set; } = SimBackend.Bms;
+            // Defaults to true, so settings files written before auto-update keep it on.
+            public bool CheckForUpdates { get; set; } = true;
         }
         #endregion
        
@@ -51,7 +53,7 @@ namespace FalconBMSArduinoConnector
         {
             InitializeComponent();
             // Title comes from AssemblyVersion so it cannot drift from the release number
-            Text = "Falcon BMS Arduino Connector v" + GetType().Assembly.GetName().Version.ToString(3);
+            Text = "Falcon BMS Arduino Connector v" + CurrentVersion;
             SetupNotifyIcon();
             metroStyleManager = new MetroStyleManager();
             metroStyleManager.Owner = this;
@@ -81,7 +83,10 @@ namespace FalconBMSArduinoConnector
             falconCheckTimer = new Timer();
             falconCheckTimer.Interval = 50;
             falconCheckTimer.Tick += (s, args) => CheckFalconStatus();
+            falconCheckTimer.Tick += (s, args) => PromptForPendingUpdate();
             falconCheckTimer.Start();
+
+            CheckForUpdatesAtStartup();
         }
         //SYSTEM TRAY ICON
         private NotifyIcon notifyIcon;
@@ -229,6 +234,8 @@ namespace FalconBMSArduinoConnector
                 Width = 400
             };
             metroSettingsPanel.Controls.Add(simHint);
+
+            AddUpdateSettings(180);
 
             // Optionally, preload current settings
             themeComboBox.SelectedItem = this.Theme.ToString();
@@ -660,7 +667,8 @@ namespace FalconBMSArduinoConnector
                 {
                     Theme = metroStyleManager.Theme,
                     Style = metroStyleManager.Style,
-                    Backend = BackendOf(sim)
+                    Backend = BackendOf(sim),
+                    CheckForUpdates = checkForUpdates
                 };
 
                 var serializer = new XmlSerializer(typeof(UserSettings));
@@ -689,6 +697,7 @@ namespace FalconBMSArduinoConnector
                     metroStyleManager.Theme = settings.Theme;
                     metroStyleManager.Style = settings.Style;
                     SetBackend(settings.Backend);
+                    checkForUpdates = settings.CheckForUpdates;
 
                     this.Theme = metroStyleManager.Theme;
                     this.Style = metroStyleManager.Style;

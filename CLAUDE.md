@@ -12,9 +12,9 @@ This is a .NET Framework 4.8 Windows Forms application using Visual Studio proje
 
 **Build the project:**
 ```bash
-msbuild FalconBMSArduinoConnector.sln /p:Configuration=Debug
+msbuild FalconBMSArduinoConnector.sln /restore /p:Configuration=Debug
 # or for release build:
-msbuild FalconBMSArduinoConnector.sln /p:Configuration=Release
+msbuild FalconBMSArduinoConnector.sln /restore /p:Configuration=Release
 ```
 
 **Run the application:**
@@ -27,6 +27,10 @@ msbuild FalconBMSArduinoConnector.sln /p:Configuration=Release
 ```
 
 Alternatively, open `FalconBMSArduinoConnector.sln` in Visual Studio and use F5 to build and run.
+
+**Release a new version:** push a `vX.Y.Z` tag. `.github/workflows/release.yml` stamps that version
+into `AssemblyInfo.cs`, builds the Velopack installer and publishes the GitHub release, which
+installed copies then offer to their users. Pushes to `main` only run `build.yml`.
 
 ## Architecture
 
@@ -112,6 +116,18 @@ Alternatively, open `FalconBMSArduinoConnector.sln` in Visual Studio and use F5 
 - Because the UI is generated from the enums, a flag cannot be silently left without a viewer -
   which is how `LightBits.ONGROUND`, `AutoPilotOn` and `TFR_STBY` had no UI before.
 
+**Updates/ and Form1.Updates.cs** - Auto-update via Velopack and GitHub Releases
+- `Program.Main` must call `VelopackApp.Build().Run()` before anything else: Setup and the updater
+  launch the exe with hook arguments.
+- `Updates/UpdateService.cs` wraps `UpdateManager`. `IsInstalled` is false when run from `bin\` or an
+  unzipped copy, and the startup check is then skipped.
+- The prompt is raised from the 50 ms timer so it can be held while a sim is running.
+- Apply with `WaitExitThenApplyUpdates` plus `Application.Exit()`, never `ApplyUpdatesAndRestart`,
+  which ends the process itself and skips `Form_Closing`.
+- To rehearse an update, `vpk pack` two Debug builds into one folder, install the older one and
+  start it with `FBAC_UPDATE_FEED` set to that folder (DEBUG builds only).
+- Never change the `FBAC` packId in `release.yml`: existing installs would stop updating.
+
 ### Data Flow
 
 1. The 50 ms UI timer calls `ISimSource.Poll()` **once** and hands the snapshot to
@@ -144,13 +160,15 @@ Custom TrueType font `falconded.ttf` embedded as resource, loaded via `PrivateFo
 ### Settings Persistence
 
 Two XML files in `%USERPROFILE%\Documents\My Games\FBAC\`:
-- `user_settings.xml` - Theme (Light/Dark), ColorStyle and `Backend` (the `SimBackend` enum)
+- `user_settings.xml` - Theme (Light/Dark), ColorStyle, `Backend` (the `SimBackend` enum) and `CheckForUpdates`
 - `arduino_tabs.xml` - List of Arduino tab configurations (port name, custom tab name)
 
 ## Dependencies
 
 - **F4SharedMem.dll** - Falcon BMS shared memory interface (referenced from Downloads folder, not in repo)
-- **MetroFramework** - Modern UI library (NuGet package)
+- **MetroFramework** - Modern UI library (`MetroModernUI` NuGet `PackageReference`)
+- **Velopack** - Installer and auto-update. Keep the NuGet version and `VPK_VERSION` in
+  `release.yml` the same
 - **Microsoft.VisualBasic** - Used for InputBox dialog
 - **System.Web.Extensions** - `JavaScriptSerializer`, for the DCS-BIOS control reference. Part of
   the .NET Framework, so the DCS backend adds no NuGet package

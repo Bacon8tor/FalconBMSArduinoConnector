@@ -1,0 +1,78 @@
+# Push a tag such as v0.7.0 to build the installer and publish the release.
+# Installed copies of FBAC offer the new version the next time they start.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+env:
+  # Keep in step with the Velopack PackageReference in the csproj
+  VPK_VERSION: 1.2.161
+
+jobs:
+  release:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Take the version from the tag
+        run: |
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "Tag '$env:GITHUB_REF_NAME' is not of the form vX.Y.Z"
+          }
+          $version = $Matches[1]
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+          $file = 'src/FalconBMSArduinoConnector/Properties/AssemblyInfo.cs'
+          $text = Get-Content $file -Raw
+          $new = $text -replace '(Assembly(?:File)?Version\(")[^"]+', "`${1}$version.0"
+          Set-Content $file $new -Encoding utf8BOM -NoNewline
+
+      - name: Build
+        run: msbuild src/FalconBMSArduinoConnector.sln -restore -p:Configuration=Release -v:minimal
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version $env:VPK_VERSION
+
+      # Only needed to build a small delta update; the first release has no predecessor.
+      - name: Fetch the previous release
+        continue-on-error: true
+        run: vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GITHUB_TOKEN
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Never change packId: existing installs would stop receiving updates.
+      - name: Pack
+        run: >
+          vpk pack
+          --packId FBAC
+          --packVersion $env:VERSION
+          --packDir src/FalconBMSArduinoConnector/bin/Release
+          --mainExe FalconBMSArduinoConnector.exe
+          --packTitle "Falcon BMS Arduino Connector"
+          --packAuthors Bacon8tor
+          --icon src/FalconBMSArduinoConnector/FBAC.ico
+          --framework net48
+
+      - name: Publish
+        run: >
+          vpk upload github
+          --outputDir Releases
+          --repoUrl "https://github.com/$env:GITHUB_REPOSITORY"
+          --token $env:GITHUB_TOKEN
+          --publish
+          --releaseName "FBAC v$env:VERSION"
+          --tag $env:GITHUB_REF_NAME
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

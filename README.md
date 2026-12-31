@@ -26,6 +26,24 @@ The application currently supports the following Falcon BMS data outputs:
   
 ---
 
+## 📦 Install
+
+1. Download **`FBAC-win-Setup.exe`** from the
+   [latest release](https://github.com/Bacon8tor/FalconBMSArduinoConnector/releases/latest) and run it.
+   It installs for your user only (no admin needed), adds shortcuts, and installs .NET Framework 4.8
+   if it is missing.
+2. Windows SmartScreen may warn about an unknown publisher, because the installer is not
+   code-signed. Choose **More info → Run anyway**.
+
+**Updates:** FBAC checks GitHub for a new version when it starts and offers **Update now** or
+**Later**. It never updates without asking, and it waits until the simulator is closed before
+asking. You can turn the check off, or check by hand, under **Settings**.
+
+Coming from v0.6.0 or earlier (the zip version)? Run Setup once, then delete the old folder. Your tabs
+and settings are kept.
+
+---
+
 ## 🛠 How It Works
 
 1. The application reads Falcon BMS shared memory using the [F4SharedMem](https://github.com/BMS-Development/F4SharedMem) interface, or reads DCS World through [DCS-BIOS](https://github.com/DCS-Skunkworks/dcs-bios).
@@ -109,14 +127,14 @@ An official Arduino library is available to simplify integration on the microcon
 
 - Falcon BMS installed and configured
 - Arduino (Uno, Mega, Leonardo, ESP32, etc.)
-- Visual Studio (or your preferred IDE) for the desktop app
+- Visual Studio (only if you want to build the desktop app yourself)
 - Arduino IDE or PlatformIO for programming your Arduino
 - Serial USB cable between your PC and Arduino
 
 ### Quick Steps
 
-1. Clone this repository and open the solution in Visual Studio.
-2. Compile and run the FalconBMSArduinoConnector app.
+1. [Install FBAC](#-install), or clone this repository and build the solution in Visual Studio.
+2. Run the FalconBMSArduinoConnector app.
 3. Connect your Arduino and upload the provided example using the Arduino library.
 4. Match the COM port in the desktop app to your Arduino’s port.
 5. Launch Falcon BMS and watch your hardware respond in real time!
