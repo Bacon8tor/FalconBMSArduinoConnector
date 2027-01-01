@@ -282,27 +282,8 @@ namespace FalconBMSArduinoConnector
             baudComboBox.Items.AddRange(new object[] { 9600, 19200, 38400, 57600, 115200, 230400, 250000, 500000, 1000000 });
             baudComboBox.SelectedItem = baudRate;
 
-            var ports = SerialPort.GetPortNames().Distinct().ToArray();
-            comboBox.DataSource = ports;
-            //if (!string.IsNullOrEmpty(selectedPort) && comboBox.Items.Contains(selectedPort))
-            //    comboBox.SelectedItem = selectedPort;
-            if (!string.IsNullOrEmpty(selectedPort))
-            {
-                this.BeginInvoke(new Action(() =>
-                {
-                    if (ports.Contains(selectedPort))
-                        comboBox.SelectedItem = selectedPort;
-                }));
-            }
-            comboBox.DropDown += (s, e) =>
-            {
-                string currentSelection = comboBox.Text;
-                var refreshedPorts = SerialPort.GetPortNames().Distinct().ToArray();
-                comboBox.DataSource = null;
-                comboBox.DataSource = refreshedPorts;
-               if (refreshedPorts.Contains(selectedPort))
-                    comboBox.SelectedItem = selectedPort; 
-            };
+            FillPortList(comboBox, selectedPort);
+            comboBox.DropDown += (s, e) => FillPortList(comboBox, comboBox.Text);
 
             button.Click += (s, args) =>
             {
@@ -382,6 +363,26 @@ namespace FalconBMSArduinoConnector
             metroTabControl1.TabPages.Add(tabPage);
         }
 
+
+        /// <summary>
+        /// Lists the ports present now and selects <paramref name="port"/>. A port that is currently
+        /// missing (Arduino unplugged) stays listed and selected: falling back to another one would
+        /// be saved on exit and lose the tab's assignment.
+        /// </summary>
+        private static void FillPortList(ComboBox comboBox, string port)
+        {
+            var ports = SerialPort.GetPortNames().Distinct().ToList();
+            if (string.IsNullOrEmpty(port))
+                port = ports.FirstOrDefault();
+            else if (!ports.Contains(port))
+                ports.Add(port);
+
+            comboBox.BeginUpdate();
+            comboBox.Items.Clear();
+            comboBox.Items.AddRange(ports.ToArray());
+            comboBox.SelectedItem = port;
+            comboBox.EndUpdate();
+        }
 
         private void Form_Closing(object sender, FormClosingEventArgs e)
         {
@@ -780,7 +781,7 @@ namespace FalconBMSArduinoConnector
             }
             else
             {
-                AddArduinoConnectionTab("arduino");
+                AddArduinoConnectionTab();
             }
         }
 
