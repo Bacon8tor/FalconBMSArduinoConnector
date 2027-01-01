@@ -27,6 +27,7 @@ The application currently supports the following Falcon BMS data outputs:
 - ✅ **Chaff / Flare Count**
 - ✅ **Engine, fuel, hydraulics, nav, UHF and IFF values** (see the [full command table](#serial-protocol-v2))
 - ✅ **DCS World F-16C support** through DCS-BIOS
+- ✅ **Buttons, switches and pots from any Arduino or ESP32**, through [vJoy](#-buttons-and-switches-vjoy)
 - ✅ **Installer with built-in updates**
 
 ---
@@ -107,7 +108,27 @@ around do not break the mapping. Both the current (`DED_L1` + `DED_L1_FORMAT`) a
 - **A handful of BMS lamps** with no DCS counterpart (weight-on-wheels, parking brake, autopilot,
   TFR standby, LEF fault and a few others). These stay dark; see `UnmappedBmsLamps` in
   `Sim/DcsBios/F16CMapping.cs` for the full list.
-- **Input** (buttons/switches back into the sim). FBAC is output-only in both sims.
+- **Input through DCS-BIOS.** FBAC does not send DCS-BIOS commands. Buttons and switches reach DCS as a
+  [vJoy](#-buttons-and-switches-vjoy) joystick instead, the same way as in BMS.
+
+---
+
+## 🕹 Buttons and switches (vJoy)
+
+Boards that cannot be a USB joystick themselves (Uno, Nano, Mega, ESP32) can send their buttons and
+axes to FBAC, which feeds them to [vJoy](https://github.com/BrunnerInnovation/vJoy), a virtual joystick.
+
+1. Install vJoy and restart. On Windows 11 use a signed version:
+   [2.2.2.0](https://github.com/BrunnerInnovation/vJoy/releases) or
+   [2.1.9.1](https://github.com/jshafer817/vJoy/releases).
+2. Open **Configure vJoy** and give device 1 enough buttons and the axes you need. It starts with 8 buttons.
+3. In FBAC, pick the **vJoy device** on the Arduino's tab. The line below shows the buttons as you press them.
+4. Use `FBAC_VJoy.h` in the sketch (Arduino library 0.8.0 or newer, example `VJoy_Inputs`).
+5. Bind the joystick in the sim.
+
+Several tabs may share one vJoy device; their buttons are combined. When a board disconnects or stops
+answering, its buttons are released and its axes stay where they were. FBAC works without vJoy; only this
+feature needs it.
 
 ---
 
@@ -168,6 +189,7 @@ A copy you build yourself does not update itself; only the installed version doe
 
 * **Handshake:** the PC sends `0xA5` every 250 ms (for up to 4 s) until the Arduino replies `0x5A`. The retries cover boards that reset when the port opens (Uno/Nano).
 * **Request:** the Arduino sends a single command byte (table below).
+* **Request with data:** only `0x45`. It is sent as `[0x45][len][payload...][checksum]`, with the checksum calculated as in a response. See [Inputs](#inputs-0x45).
 * **Response:** the PC sends `[0xAA][type][len][data...][checksum]`. `type` equals the command, multi-byte values are little-endian, and `checksum = (type + len + sum(data)) & 0xFF`.
 * **Unknown command:** the PC replies with type `0x00`.
 * **No sim data:** the PC still replies, with the correct type and length and all bytes zero. This covers BMS not running, DCS not in a mission, and an unsupported DCS aircraft alike, so the Arduino never has to know which sim is behind the port.
@@ -222,6 +244,21 @@ A copy you build yourself does not update itself; only the installed version doe
 | 0x42 | Sim Status (bit 0 = in 3D)        | `simStatus`, `isIn3D()`          | `uint32_t`            |
 | 0x43 | Protocol Version *(v2)*           | `protocolVersion`                | `[version, flags]`    |
 | 0x44 | All Lights *(v2)*                 | used by `checkAllLights()`       | 4 × `uint32_t` (LightBits, LightBits2, LightBits3, BlinkBits) + 5 × `uint32_t` ECM |
+| 0x45 | Inputs for vJoy                   | `FBAC_VJoy`                      | status `uint8_t`      |
+
+### Inputs (0x45)
+
+The Arduino may only send this if bit 0 of the flags in the `0x43` reply is set. Older PC apps send 0 there and would take the payload for commands.
+
+Payload: `[source][buttonBytes][axisMask][buttons...][axes...]`, 35 bytes at most.
+
+* `source`: 0 for the board on USB, or the I2C address of a slave behind it.
+* `buttons`: `buttonBytes` (0-16) bytes, button 1 is bit 0 of the first.
+* `axes`: a `uint16_t` from 0 to 32767 for every bit set in `axisMask` (bit 0 = X, then Y, Z, RX, RY, RZ, slider 1, slider 2).
+
+It always carries the complete state. The library sends it on every change and every 500 ms. The PC releases a source's buttons after 3 s without one.
+
+Status in the reply: 0 no vJoy device selected, 1 OK, 2 vJoy not installed or disabled, 3 device missing or in use, 0xFF frame damaged, send it again.
 
 The command IDs are defined in `FBAC_Commands.h` (Arduino) and in the `FbacCommand` enum in `ArduinoConnector.cs` (PC). Keep both in sync.
 

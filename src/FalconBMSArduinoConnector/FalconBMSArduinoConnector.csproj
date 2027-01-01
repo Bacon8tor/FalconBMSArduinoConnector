@@ -109,6 +109,8 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Updates\UpdateService.cs" />
+    <Compile Include="VJoy\VJoyManager.cs" />
+    <Compile Include="VJoy\VJoyNative.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <EmbeddedResource Include="Form1.resx">
       <DependentUpon>Form1.cs</DependentUpon>

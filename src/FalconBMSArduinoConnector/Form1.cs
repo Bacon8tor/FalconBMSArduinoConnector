@@ -2,6 +2,7 @@
 using F4SharedMem.Headers;
 using FalconBMSArduinoConnector.Sim;
 using FalconBMSArduinoConnector.Sim.DcsBios;
+using FalconBMSArduinoConnector.VJoy;
 using MetroFramework;
 using MetroFramework.Components;
 using MetroFramework.Controls;
@@ -37,6 +38,8 @@ namespace FalconBMSArduinoConnector
             public string PortName { get; set; }
             public string TabName { get; set; }
             public int BaudRate { get; set; } = 115200;
+            // 0 = off, so tab files written before vJoy support load with it off.
+            public int VJoyDevice { get; set; }
         }
         public class UserSettings
         {
@@ -84,6 +87,7 @@ namespace FalconBMSArduinoConnector
             falconCheckTimer.Interval = 50;
             falconCheckTimer.Tick += (s, args) => CheckFalconStatus();
             falconCheckTimer.Tick += (s, args) => PromptForPendingUpdate();
+            falconCheckTimer.Tick += (s, args) => UpdateVJoyStatus();
             falconCheckTimer.Start();
 
             CheckForUpdatesAtStartup();
@@ -257,7 +261,7 @@ namespace FalconBMSArduinoConnector
             panelToShow.Visible = true;
         }
 
-        private void AddArduinoConnectionTab(string selectedPort = null, string tabName = null, int baudRate = 115200)
+        private void AddArduinoConnectionTab(string selectedPort = null, string tabName = null, int baudRate = 115200, int vJoyDevice = 0)
         {
            // Console.WriteLine(selectedPort);
             var connector = new ArduinoConnector();
@@ -281,6 +285,21 @@ namespace FalconBMSArduinoConnector
             var baudComboBox = new MetroComboBox() { Name = "baudComboBox", Left = 5, Top = 75, Width = 121, Theme = this.Theme, DropDownStyle = ComboBoxStyle.DropDownList };
             baudComboBox.Items.AddRange(new object[] { 9600, 19200, 38400, 57600, 115200, 230400, 250000, 500000, 1000000 });
             baudComboBox.SelectedItem = baudRate;
+
+            // vJoy: where this board's buttons and axes go
+            var vJoyLabel = new MetroLabel() { Text = "vJoy device for its buttons and axes:", Left = 150, Top = 80, Width = 260, Theme = this.Theme };
+            var vJoyComboBox = new MetroComboBox() { Name = "vJoyComboBox", Left = 150, Top = 105, Width = 121, Theme = this.Theme, DropDownStyle = ComboBoxStyle.DropDownList };
+            vJoyComboBox.Items.Add("Off");
+            for (int i = 1; i <= VJoyManager.MaxDevices; i++)
+                vJoyComboBox.Items.Add(i);
+            vJoyComboBox.SelectedIndex = vJoyDevice >= 0 && vJoyDevice <= VJoyManager.MaxDevices ? vJoyDevice : 0;
+            connector.VJoyDevice = vJoyComboBox.SelectedIndex;
+            vJoyComboBox.SelectedIndexChanged += (s, e) =>
+            {
+                connector.VJoyDevice = vJoyComboBox.SelectedIndex;
+                SaveArduinoTabs();
+            };
+            var vJoyStatus = new MetroLabel() { Name = "vJoyStatusLabel", Left = 5, Top = 190, Width = 700, Theme = this.Theme };
 
             FillPortList(comboBox, selectedPort);
             comboBox.DropDown += (s, e) => FillPortList(comboBox, comboBox.Text);
@@ -320,6 +339,7 @@ namespace FalconBMSArduinoConnector
                     Console.WriteLine("Disconnected before removal.");
                 }
 
+                connector.VJoyDevice = 0;
                 arduinoConnections.Remove(connector);
                 metroTabControl1.TabPages.Remove(tabPage);
                 SaveArduinoTabs();
@@ -357,6 +377,9 @@ namespace FalconBMSArduinoConnector
             tabPage.Controls.Add(button);
             tabPage.Controls.Add(comboBox);
             tabPage.Controls.Add(renameButton);
+            tabPage.Controls.Add(vJoyLabel);
+            tabPage.Controls.Add(vJoyComboBox);
+            tabPage.Controls.Add(vJoyStatus);
 
 
             tabPage.Theme = this.Theme;
@@ -465,6 +488,16 @@ namespace FalconBMSArduinoConnector
             connectButtonState = 0;
         }
         #endregion
+
+        /// <summary>Shows the buttons as they are pressed, on the tab that is open.</summary>
+        private void UpdateVJoyStatus()
+        {
+            if (!metroHomePanel.Visible || !(metroTabControl1.SelectedTab is TabPage page) || !(page.Tag is ArduinoConnector connector))
+                return;
+            var label = page.Controls.OfType<MetroLabel>().FirstOrDefault(c => c.Name == "vJoyStatusLabel");
+            string text = VJoyManager.Shared.Describe(connector);
+            if (label != null && label.Text != text) label.Text = text;
+        }
 
         #region Falcon
         private void ToggleArduinos(object sender, EventArgs e)
@@ -737,7 +770,8 @@ namespace FalconBMSArduinoConnector
                     {
                         PortName = portCombo.Text,
                         TabName = page.Text,
-                        BaudRate = baudRate
+                        BaudRate = baudRate,
+                        VJoyDevice = (page.Tag as ArduinoConnector)?.VJoyDevice ?? 0
                     });
                 }
             }
@@ -770,7 +804,7 @@ namespace FalconBMSArduinoConnector
                         foreach (var tab in tabs)
                         {
                             //Console.WriteLine("Port :" + tab.PortName + " Name: " + tab.TabName);
-                            AddArduinoConnectionTab(tab.PortName, tab.TabName, tab.BaudRate);
+                            AddArduinoConnectionTab(tab.PortName, tab.TabName, tab.BaudRate, tab.VJoyDevice);
                         }
                     }
                 }

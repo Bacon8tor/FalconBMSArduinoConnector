@@ -83,12 +83,22 @@ installed copies then offer to their users. Pushes to `main` only run `build.yml
 
 **ArduinoConnector.cs** - Serial communication protocol handler
 - Manages COM port connections with handshake protocol (0xA5/0x5A)
-- Request/response protocol: Arduino sends command byte (0x01-0x44), PC responds with packet
+- Request/response protocol: Arduino sends command byte (0x01-0x45), PC responds with packet
 - Packet format: `[0xAA][type][length][data...][checksum]`
 - Runs background read thread to poll for Arduino requests
 - Maps 65+ flight data fields to command codes (see README.md table)
 - Handles disconnection/reconnection automatically
 - Reads `SnapshotProvider.Current`; it owns no reader and does no sim I/O on the serial thread
+
+**VJoy/** - Inputs from the boards to a vJoy virtual joystick (command 0x45, `FBAC_VJoy.h` in the library)
+- `VJoyManager.cs` - one shared instance. Boards send their complete state; it is kept per tab and per
+  source (USB board or I2C slave), the buttons on one vJoy device are ORed, and only differences are
+  written. Quiet sources are released after 3 s by its own timer, not the UI timer, which stands still
+  while `ConnectSerial` blocks. Takes an `IVJoyDriver`, so it can be tested without vJoy.
+- `VJoyNative.cs` - loads `vJoyInterface.dll` from the user's vJoy install at run time. Do not ship the
+  DLL: its version must match the driver. vJoy being absent is a normal state, never an exception.
+- `ArduinoConnector.VJoyDevice` is the tab's choice (0 = off), saved in `arduino_tabs.xml`.
+- Never clear the flags byte in the 0x43 reply: without bit 0 no board sends inputs.
 
 **DedTextCodec.cs** - DED/PFL character encoding
 - Converts display text plus its inversion mask into the custom font encoding (inverted letters
@@ -151,7 +161,7 @@ The full spec (protocol v2) is in README.md. Command IDs live in the `FbacComman
 - Checksum validation: `sum(type + length + all_data_bytes) & 0xFF`
 - When BMS data is unavailable the PC still replies with a zero-filled payload of the correct length
 - A bare 0x5A from a connected Arduino (older libraries) is answered with a bare 0xA5 so it can re-handshake
-- v2 additions: 0x43 protocol version, 0x44 all lights + ECM in one packet
+- v2 additions: 0x43 protocol version, 0x44 all lights + ECM in one packet, 0x45 inputs for vJoy (the only request with a payload)
 
 ### Font Handling
 
@@ -161,7 +171,7 @@ Custom TrueType font `falconded.ttf` embedded as resource, loaded via `PrivateFo
 
 Two XML files in `%USERPROFILE%\Documents\My Games\FBAC\`:
 - `user_settings.xml` - Theme (Light/Dark), ColorStyle, `Backend` (the `SimBackend` enum) and `CheckForUpdates`
-- `arduino_tabs.xml` - List of Arduino tab configurations (port name, custom tab name)
+- `arduino_tabs.xml` - List of Arduino tab configurations (port name, custom tab name, baud rate, vJoy device)
 
 ## Dependencies
 

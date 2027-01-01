@@ -1,5 +1,6 @@
 ﻿using F4SharedMem;
 using FalconBMSArduinoConnector.Sim;
+using FalconBMSArduinoConnector.VJoy;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -63,11 +64,18 @@ namespace FalconBMSArduinoConnector
         // protocol v2
         ProtocolVersion = 0x43,
         AllLights = 0x44,
+        /// <summary>
+        /// Buttons and axes for vJoy. The only request with data: [0x45][len][payload][sum8].
+        /// See VJoyManager.Submit for the payload.
+        /// </summary>
+        Inputs = 0x45,
     }
 
     internal class ArduinoConnector
     {
         public const byte ProtocolVersion = 2;
+        /// <summary>Flag in the ProtocolVersion reply: this app accepts <see cref="FbacCommand.Inputs"/>.</summary>
+        private const byte FeatureInputs = 0x01;
 
         private const byte PacketStart = 0xAA;
         private const byte HandshakeRequest = 0xA5;
@@ -76,6 +84,8 @@ namespace FalconBMSArduinoConnector
         private const int DisplayLineLength = DedTextCodec.LineLength;
         private const int HandshakeTimeoutMs = 4000;
         private const int HandshakeRetryMs = 250;
+        private const int ReadTimeoutMs = 200;
+        private const int FrameByteTimeoutMs = 50; // the board gives up on an answer after 250 ms
 
         // Payload sizes used to send a well-formed zero reply when BMS data is not available
         private static readonly Dictionary<FbacCommand, int> PayloadSizes = new Dictionary<FbacCommand, int>
@@ -117,6 +127,18 @@ namespace FalconBMSArduinoConnector
 
         public bool IsConnected => _isConnected;
 
+        /// <summary>The vJoy device this board's buttons and axes go to, 1-16, or 0 for none.</summary>
+        public int VJoyDevice
+        {
+            get => _vJoyDevice;
+            set
+            {
+                _vJoyDevice = value;
+                VJoyManager.Shared.SetDevice(this, value);
+            }
+        }
+        private int _vJoyDevice;
+
         public bool ConnectSerial(string name, bool DTR, int baudRate = 115200)
         {
             // Legacy behaviour: calling connect while connected toggles to disconnected
@@ -130,7 +152,7 @@ namespace FalconBMSArduinoConnector
             {
                 Handshake = Handshake.None,
                 DtrEnable = DTR,
-                ReadTimeout = 200,
+                ReadTimeout = ReadTimeoutMs,
                 WriteTimeout = 1000,
             };
 
@@ -258,7 +280,12 @@ namespace FalconBMSArduinoConnector
                     SendResponse(port, raw, new byte[] { 0xAB });
                     return;
                 case FbacCommand.ProtocolVersion:
-                    SendResponse(port, raw, new byte[] { ProtocolVersion, 0x00 });
+                    SendResponse(port, raw, new byte[] { ProtocolVersion, FeatureInputs });
+                    return;
+                case FbacCommand.Inputs:
+                    byte[] inputs = ReadInputs(port);
+                    InputStatus status = inputs == null ? InputStatus.Damaged : VJoyManager.Shared.Submit(this, inputs);
+                    SendResponse(port, raw, new[] { (byte)status });
                     return;
             }
 
@@ -275,6 +302,49 @@ namespace FalconBMSArduinoConnector
             FlightData fData = SnapshotProvider.Current;
             byte[] payload = fData == null ? new byte[size] : BuildPayload(command, fData);
             SendResponse(port, raw, payload);
+        }
+
+        private static byte[] ReadInputs(SerialPort port)
+        {
+            port.ReadTimeout = FrameByteTimeoutMs;
+            try
+            {
+                byte[] payload = ParseInputs(port.ReadByte);
+                if (payload == null)
+                {
+                    // Skip the rest of the damaged frame, or it would be taken for commands.
+                    // The board is waiting for the answer and sends nothing else meanwhile.
+                    Thread.Sleep(20);
+                    port.DiscardInBuffer();
+                }
+                return payload;
+            }
+            finally
+            {
+                port.ReadTimeout = ReadTimeoutMs;
+            }
+        }
+
+        /// <summary>Reads [len][payload][sum8] and returns the payload, or null if it is damaged.</summary>
+        internal static byte[] ParseInputs(Func<int> readByte)
+        {
+            try
+            {
+                int length = readByte();
+                if (length < 0 || length > VJoyManager.MaxPayload) return null;
+                byte sum = (byte)((byte)FbacCommand.Inputs + length);
+                var payload = new byte[length];
+                for (int i = 0; i < length; i++)
+                {
+                    payload[i] = (byte)readByte();
+                    sum += payload[i];
+                }
+                return readByte() == sum ? payload : null;
+            }
+            catch (TimeoutException)
+            {
+                return null;
+            }
         }
 
         private static byte[] BuildPayload(FbacCommand command, FlightData f)
@@ -373,6 +443,7 @@ namespace FalconBMSArduinoConnector
             _continue = false;
             _isConnected = false;
             try { _serialPort?.Close(); } catch { }
+            VJoyManager.Shared.Release(this);
             OnDataReceived?.Invoke(this, "Disconnected"); // UI listens and resets the button
         }
 
@@ -399,6 +470,7 @@ namespace FalconBMSArduinoConnector
             _serialPort = null;
             readThread = null;
             _isConnected = false;
+            VJoyManager.Shared.Release(this); // after the thread has ended, so nothing is pressed again
         }
     }
 }
